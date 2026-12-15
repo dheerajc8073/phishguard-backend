@@ -1,0 +1,41 @@
+import joblib
+
+from feature_extraction import extract_features
+
+
+def test_extract_features_length_and_https_signals():
+    feats = extract_features("https://example.com/dashboard")
+    assert len(feats) == 31
+    assert feats[2] == 1  # https scheme
+    assert feats[5] == len("example.com")  # domain length
+    assert feats[6] == len("/dashboard")  # path length
+    assert feats[17] == 0  # not http://
+
+
+def test_extract_features_handles_schemeless_urls_and_case():
+    feats = extract_features("secure-bank.example.com/Login/Update/payload.EXE")
+    assert len(feats) == 31
+    assert feats[2] == 0  # not https
+    assert feats[4] == 1  # hyphen in domain
+    assert feats[5] == len("secure-bank.example.com")
+    assert feats[18] == 1  # domain > 20 chars
+    assert feats[24] == 1  # .exe path
+    assert feats[28] == 1  # login in path
+    assert feats[30] == 1  # update in path
+
+
+def test_extract_features_detects_ip_and_at_symbol():
+    feats = extract_features("http://user@192.168.1.1/verify?token=123")
+    assert len(feats) == 31
+    assert feats[3] == 1  # @ in url
+    assert feats[16] == 1  # IP pattern
+    assert feats[17] == 1  # starts with http://
+    assert feats[25] == 1  # @ in domain
+
+
+def test_extract_features_compatible_with_trained_model():
+    model = joblib.load("model.pkl")
+    feats = extract_features("https://example.com")
+    probs = model.predict_proba([feats])
+    assert len(probs) == 1
+    assert len(probs[0]) == 2
