@@ -1,121 +1,160 @@
-from flask import Flask, request, jsonify
-from flask_cors import CORS
-import joblib
-from feature_extraction import extract_features
-import requests
+from __future__ import annotations
+
+import ipaddress
 import os
-from urllib.parse import urlparse
-import ssl
 import socket
+import ssl
+from functools import lru_cache
+from typing import Any
+from urllib.parse import urlparse
+
+import joblib
+import requests
+from flask import Flask, jsonify, request
+from flask_cors import CORS
+
+from feature_extraction import extract_features
 
 app = Flask(__name__)
 CORS(app, resources={r"/*": {"origins": "*"}})
 
-model = joblib.load("model.pkl")
-
+MODEL_PATH = os.getenv("PHISHGUARD_MODEL_PATH", "model.pkl")
 GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")
 
 
-# 🔍 GOOGLE CHECK (SAFE)
-def check_google(url):
+@lru_cache(maxsize=1)
+def _load_default_model() -> Any:
+    return joblib.load(MODEL_PATH)
+
+
+def get_model() -> Any:
+    override = app.config.get("MODEL")
+    if override is not None:
+        return override
+    return _load_default_model()
+
+
+def _parse_http_url(raw_url: str):
+    candidate = raw_url.strip()
+    try:
+        initial = urlparse(candidate)
+        if initial.scheme and initial.scheme.lower() not in {"http", "https"}:
+            return None
+        if not initial.scheme and "://" not in candidate:
+            candidate = f"http://{candidate}"
+        parsed = urlparse(candidate)
+        _ = parsed.port
+    except ValueError:
+        return None
+    if parsed.scheme.lower() not in {"http", "https"} or not parsed.hostname:
+        return None
+    return parsed
+
+
+def check_google(url: str) -> bool:
     try:
         if not GOOGLE_API_KEY:
             return False
 
         api_url = f"https://safebrowsing.googleapis.com/v4/threatMatches:find?key={GOOGLE_API_KEY}"
-
         payload = {
             "client": {"clientId": "phishguard", "clientVersion": "1.0"},
             "threatInfo": {
                 "threatTypes": ["MALWARE", "SOCIAL_ENGINEERING"],
                 "platformTypes": ["ANY_PLATFORM"],
                 "threatEntryTypes": ["URL"],
-                "threatEntries": [{"url": url}]
-            }
+                "threatEntries": [{"url": url}],
+            },
         }
-
         res = requests.post(api_url, json=payload, timeout=3)
+        res.raise_for_status()
         data = res.json()
-
         return "matches" in data
-
-    except:
+    except (requests.RequestException, ValueError):
         return False
 
 
-# 🔒 SSL CHECK
-def check_ssl(domain):
+def _is_public_hostname(hostname: str) -> bool:
+    if not hostname or hostname.lower() == "localhost":
+        return False
+    try:
+        ip = ipaddress.ip_address(hostname)
+        return not (ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved)
+    except ValueError:
+        return "." in hostname
+
+
+def check_ssl(hostname: str | None, port: int = 443) -> bool:
+    if not hostname or not _is_public_hostname(hostname):
+        return False
     try:
         ctx = ssl.create_default_context()
-        with ctx.wrap_socket(socket.socket(), server_hostname=domain) as s:
-            s.settimeout(3)
-            s.connect((domain, 443))
-            return True
-    except:
+        with socket.create_connection((hostname, port), timeout=3) as sock:
+            with ctx.wrap_socket(sock, server_hostname=hostname):
+                return True
+    except (OSError, ssl.SSLError, ValueError):
         return False
 
 
 @app.route("/")
 def home():
-    return "PhishGuard Backend Running ✅"
+    return "PhishGuard Backend Running"
 
 
-# 🚀 MAIN API
+@app.route("/health")
+def health():
+    model_ready = app.config.get("MODEL") is not None or os.path.exists(MODEL_PATH)
+    status_code = 200 if model_ready else 503
+    return jsonify({"status": "ok" if model_ready else "degraded", "model_ready": model_ready}), status_code
+
+
 @app.route("/predict", methods=["POST"])
 def predict():
     try:
-        data = request.get_json()
-        url = data.get("url")
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            return jsonify({"error": "Request body must be a JSON object"}), 400
 
-        if not url:
+        raw_url = data.get("url")
+        if not isinstance(raw_url, str) or not raw_url.strip():
             return jsonify({"error": "No URL"}), 400
 
-        # ML
-        features = extract_features(url)
-        prob = float(model.predict_proba([features])[0][1])
+        url = raw_url.strip()
+        parsed = _parse_http_url(url)
+        if parsed is None:
+            return jsonify({"error": "Invalid URL"}), 400
 
-        # SAFE DEFAULTS
-        google_flag = False
-        ssl_flag = False
+        features = extract_features(url)
+        active_model = get_model()
+        prob = float(active_model.predict_proba([features])[0][1])
+
+        google_flag = check_google(url)
+        ssl_flag = check_ssl(parsed.hostname, parsed.port or 443)
         domain_age = -1
 
-        try:
-            google_flag = check_google(url)
-        except:
-            pass
-
-        try:
-            domain = urlparse(url).netloc
-            ssl_flag = check_ssl(domain)
-        except:
-            pass
-
-        # SCORE
         score = prob * 100 * 0.5
-
         if google_flag:
             score += 30
-
         if not ssl_flag:
             score += 20
 
         result = "Phishing" if score > 60 else "Safe"
 
-        return jsonify({
-            "result": result,
-            "confidence": float(round(prob * 100, 2)),
-            "risk_score": int(score),
-            "google_flag": bool(google_flag),
-            "ssl": bool(ssl_flag),
-            "domain_age": int(domain_age)
-        })
-
-    except Exception as e:
-        return jsonify({
-            "error": "Server error",
-            "details": str(e)
-        }), 500
+        return jsonify(
+            {
+                "result": result,
+                "confidence": float(round(prob * 100, 2)),
+                "risk_score": int(score),
+                "google_flag": bool(google_flag),
+                "ssl": bool(ssl_flag),
+                "domain_age": int(domain_age),
+            }
+        )
+    except Exception as exc:
+        return jsonify({"error": "Server error", "details": str(exc)}), 500
 
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    debug_enabled = os.getenv("FLASK_DEBUG", "false").lower() == "true"
+    port = int(os.getenv("PORT", "5000"))
+    app.run(host="0.0.0.0", port=port, debug=debug_enabled)
