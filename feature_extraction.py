@@ -5,58 +5,60 @@ import re
 def extract_features(url):
     features = []
 
-    parsed = urlparse(url)
+    raw_url = str(url or "").strip()
+    parse_target = raw_url if "://" in raw_url else f"http://{raw_url}"
+    parsed = urlparse(parse_target)
     domain = parsed.netloc
     path = parsed.path
 
-    # 1–5 Basic
-    features.append(len(url))
-    features.append(url.count('.'))
+    # 1-5 Basic
+    features.append(len(raw_url))
+    features.append(raw_url.count("."))
     features.append(1 if parsed.scheme == "https" else 0)
-    features.append(1 if "@" in url else 0)
+    features.append(1 if "@" in raw_url else 0)
     features.append(1 if "-" in domain else 0)
 
-    # 6–10 Domain & path
+    # 6-10 Domain & path
     features.append(len(domain))
     features.append(len(path))
-    features.append(domain.count('.'))
-    features.append(url.count('/'))
-    features.append(url.count('='))
+    features.append(domain.count("."))
+    features.append(raw_url.count("/"))
+    features.append(raw_url.count("="))
 
-    # 11–15 Special characters
-    features.append(url.count('?'))
-    features.append(url.count('%'))
-    features.append(url.count('&'))
-    features.append(url.count('!'))
-    features.append(url.count('_'))
+    # 11-15 Special characters
+    features.append(raw_url.count("?"))
+    features.append(raw_url.count("%"))
+    features.append(raw_url.count("&"))
+    features.append(raw_url.count("!"))
+    features.append(raw_url.count("_"))
 
-    # 16–20 Suspicious words
+    # 16-20 Suspicious words
     suspicious_words = [
         "login", "secure", "bank", "verify", "account",
         "update", "free", "bonus", "signin", "confirm",
-        "password", "click", "urgent", "limited", "offer"
+        "password", "click", "urgent", "limited", "offer",
     ]
-    features.append(sum(word in url.lower() for word in suspicious_words))
+    features.append(sum(word in raw_url.lower() for word in suspicious_words))
 
-    # 21–25 URL structure
-    features.append(1 if re.search(r'\d+\.\d+\.\d+\.\d+', url) else 0)  # IP
-    features.append(1 if url.startswith("http://") else 0)
+    # 21-25 URL structure
+    features.append(1 if re.search(r"\d+\.\d+\.\d+\.\d+", raw_url) else 0)  # IP
+    features.append(1 if raw_url.startswith("http://") else 0)
     features.append(1 if len(domain) > 20 else 0)
-    features.append(1 if url.count('//') > 1 else 0)
-    features.append(1 if '-' in domain else 0)
+    features.append(1 if raw_url.count("//") > 1 else 0)
+    features.append(1 if "-" in domain else 0)
 
-    # 26–30 More patterns
-    features.append(len(re.findall(r'\d', url)))  # digits count
-    features.append(len(re.findall(r'[A-Z]', url)))  # uppercase
+    # 26-30 More patterns
+    features.append(len(re.findall(r"\d", raw_url)))  # digits count
+    features.append(len(re.findall(r"[A-Z]", raw_url)))  # uppercase
     features.append(1 if "https" in domain else 0)
-    features.append(1 if path.endswith(".exe") else 0)
+    features.append(1 if path.lower().endswith(".exe") else 0)
     features.append(1 if "@" in domain else 0)
 
-    # 31–35 Advanced heuristics
-    features.append(1 if len(url) > 75 else 0)
-    features.append(1 if domain.count('.') > 3 else 0)
-    features.append(1 if "login" in path else 0)
-    features.append(1 if "secure" in path else 0)
-    features.append(1 if "update" in path else 0)
+    # 31-35 Advanced heuristics
+    features.append(1 if len(raw_url) > 75 else 0)
+    features.append(1 if domain.count(".") > 3 else 0)
+    features.append(1 if "login" in path.lower() else 0)
+    features.append(1 if "secure" in path.lower() else 0)
+    features.append(1 if "update" in path.lower() else 0)
 
     return features
