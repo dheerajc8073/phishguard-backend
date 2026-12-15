@@ -1,0 +1,80 @@
+from unittest.mock import MagicMock, patch
+
+import app as pg_app
+
+
+class _FakeModel:
+    def __init__(self, phish_prob: float):
+        self._prob = phish_prob
+
+    def predict_proba(self, rows):
+        return [[1.0 - self._prob, self._prob] for _ in rows]
+
+
+def _client(phish_prob: float = 0.1):
+    pg_app.app.config["TESTING"] = True
+    pg_app.app.config["MODEL"] = _FakeModel(phish_prob)
+    return pg_app.app.test_client()
+
+
+def test_home_and_health():
+    client = _client()
+    assert client.get("/").status_code == 200
+    health = client.get("/health")
+    assert health.status_code == 200
+    assert health.get_json()["model_ready"] is True
+
+
+def test_predict_rejects_malformed_and_invalid_inputs():
+    client = _client()
+
+    no_json = client.post("/predict", data="not json", content_type="text/plain")
+    assert no_json.status_code == 400
+
+    list_json = client.post("/predict", json=["https://example.com"])
+    assert list_json.status_code == 400
+
+    non_str = client.post("/predict", json={"url": 12345})
+    assert non_str.status_code == 400
+
+    blank = client.post("/predict", json={"url": "   "})
+    assert blank.status_code == 400
+
+    bad_scheme = client.post("/predict", json={"url": "javascript:alert(1)"})
+    assert bad_scheme.status_code == 400
+
+    bad_port = client.post("/predict", json={"url": "https://example.com:notaport/login"})
+    assert bad_port.status_code == 400
+
+
+def test_predict_parses_host_and_port_for_ssl_check():
+    client = _client(phish_prob=0.1)
+    with patch.object(pg_app, "check_google", return_value=False), patch.object(
+        pg_app, "check_ssl", return_value=True
+    ) as ssl_mock:
+        resp = client.post("/predict", json={"url": "https://example.com:8443/login"})
+    assert resp.status_code == 200
+    ssl_mock.assert_called_once_with("example.com", 8443)
+    body = resp.get_json()
+    assert body["result"] == "Safe"
+    assert body["ssl"] is True
+
+
+def test_predict_flags_high_risk_phishing_url():
+    client = _client(phish_prob=0.9)
+    with patch.object(pg_app, "check_google", return_value=True), patch.object(
+        pg_app, "check_ssl", return_value=False
+    ):
+        resp = client.post("/predict", json={"url": "http://192.168.1.10/login/verify"})
+    assert resp.status_code == 200
+    body = resp.get_json()
+    assert body["result"] == "Phishing"
+    assert body["risk_score"] == 95
+    assert body["google_flag"] is True
+
+
+def test_check_ssl_blocks_localhost_and_private_ips():
+    assert pg_app.check_ssl("localhost", 443) is False
+    assert pg_app.check_ssl("127.0.0.1", 443) is False
+    assert pg_app.check_ssl("192.168.0.1", 443) is False
+    assert pg_app.check_ssl(None, 443) is False
