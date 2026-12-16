@@ -69,7 +69,7 @@ def check_google(url: str) -> bool:
         res = requests.post(api_url, json=payload, timeout=3)
         res.raise_for_status()
         data = res.json()
-        return "matches" in data
+        return isinstance(data, dict) and bool(data.get("matches"))
     except (requests.RequestException, ValueError):
         return False
 
@@ -120,15 +120,20 @@ def predict():
             return jsonify({"error": "No URL"}), 400
 
         url = raw_url.strip()
+        if len(url) > 2048:
+            return jsonify({"error": "URL exceeds maximum length"}), 400
+
         parsed = _parse_http_url(url)
         if parsed is None:
             return jsonify({"error": "Invalid URL"}), 400
 
-        features = extract_features(url)
+        normalized_url = parsed.geturl()
+        features = extract_features(normalized_url)
         active_model = get_model()
-        prob = float(active_model.predict_proba([features])[0][1])
+        raw_prob = float(active_model.predict_proba([features])[0][1])
+        prob = max(0.0, min(1.0, raw_prob))
 
-        google_flag = check_google(url)
+        google_flag = check_google(normalized_url)
         ssl_flag = check_ssl(parsed.hostname, parsed.port or 443)
         domain_age = -1
 
@@ -137,6 +142,7 @@ def predict():
             score += 30
         if not ssl_flag:
             score += 20
+        score = min(100.0, max(0.0, score))
 
         result = "Phishing" if score > 60 else "Safe"
 
