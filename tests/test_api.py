@@ -78,3 +78,28 @@ def test_check_ssl_blocks_localhost_and_private_ips():
     assert pg_app.check_ssl("127.0.0.1", 443) is False
     assert pg_app.check_ssl("192.168.0.1", 443) is False
     assert pg_app.check_ssl(None, 443) is False
+
+
+def test_check_google_ignores_empty_matches_list():
+    fake_resp = MagicMock()
+    fake_resp.raise_for_status.return_value = None
+    fake_resp.json.return_value = {"matches": []}
+    with patch.object(pg_app, "GOOGLE_API_KEY", "test-key"), patch(
+        "app.requests.post", return_value=fake_resp
+    ):
+        assert pg_app.check_google("https://example.com") is False
+
+
+def test_predict_clamps_scores_and_rejects_excessive_urls():
+    client = _client(phish_prob=1.5)
+    with patch.object(pg_app, "check_google", return_value=True), patch.object(
+        pg_app, "check_ssl", return_value=False
+    ):
+        resp = client.post("/predict", json={"url": "https://example.com"})
+    assert resp.status_code == 200
+    body = resp.get_json()
+    assert body["confidence"] == 100.0
+    assert body["risk_score"] == 100
+
+    too_long = client.post("/predict", json={"url": "https://example.com/" + ("a" * 2040)})
+    assert too_long.status_code == 400
