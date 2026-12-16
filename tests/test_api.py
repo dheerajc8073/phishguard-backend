@@ -103,3 +103,9 @@ def test_predict_clamps_scores_and_rejects_excessive_urls():
 
     too_long = client.post("/predict", json={"url": "https://example.com/" + ("a" * 2040)})
     assert too_long.status_code == 400
+
+    ctrl_char = client.post("/predict", json={"url": "https://example.com/\r\nSet-Cookie: a=b"})
+    assert ctrl_char.status_code == 400
+    assert pg_app.check_ssl("example.com", 0) is False
+    assert pg_app.check_ssl("example.com", 70000) is False
+    assert pg_app.check_ssl("example.com", True) is False
