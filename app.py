@@ -36,6 +36,8 @@ def get_model() -> Any:
 
 def _parse_http_url(raw_url: str):
     candidate = raw_url.strip()
+    if not candidate or any(ord(ch) < 32 or ord(ch) == 127 for ch in candidate):
+        return None
     try:
         initial = urlparse(candidate)
         if initial.scheme and initial.scheme.lower() not in {"http", "https"}:
@@ -85,7 +87,13 @@ def _is_public_hostname(hostname: str) -> bool:
 
 
 def check_ssl(hostname: str | None, port: int = 443) -> bool:
-    if not hostname or not _is_public_hostname(hostname):
+    if (
+        not hostname
+        or isinstance(port, bool)
+        or not isinstance(port, int)
+        or not (1 <= port <= 65535)
+        or not _is_public_hostname(hostname)
+    ):
         return False
     try:
         ctx = ssl.create_default_context()
