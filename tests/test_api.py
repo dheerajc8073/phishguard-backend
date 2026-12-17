@@ -109,3 +109,20 @@ def test_predict_clamps_scores_and_rejects_excessive_urls():
     assert pg_app.check_ssl("example.com", 0) is False
     assert pg_app.check_ssl("example.com", 70000) is False
     assert pg_app.check_ssl("example.com", True) is False
+
+
+def test_predict_guards_nan_probability_and_internal_hostnames():
+    client = _client(phish_prob=float("nan"))
+    with patch.object(pg_app, "check_google", return_value=False), patch.object(
+        pg_app, "check_ssl", return_value=True
+    ):
+        resp = client.post("/predict", json={"url": "https://example.com"})
+    assert resp.status_code == 200
+    body = resp.get_json()
+    assert body["confidence"] == 0.0
+    assert body["risk_score"] == 0
+
+    assert pg_app.check_ssl("localhost.", 443) is False
+    assert pg_app.check_ssl("service.local", 443) is False
+    assert pg_app.check_ssl("db.internal", 443) is False
+

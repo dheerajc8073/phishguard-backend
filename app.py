@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ipaddress
+import math
 import os
 import socket
 import ssl
@@ -77,13 +78,14 @@ def check_google(url: str) -> bool:
 
 
 def _is_public_hostname(hostname: str) -> bool:
-    if not hostname or hostname.lower() == "localhost":
+    host = (hostname or "").strip().rstrip(".").lower()
+    if not host or host == "localhost" or host.endswith(".local") or host.endswith(".internal"):
         return False
     try:
-        ip = ipaddress.ip_address(hostname)
+        ip = ipaddress.ip_address(host)
         return not (ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved)
     except ValueError:
-        return "." in hostname
+        return "." in host
 
 
 def check_ssl(hostname: str | None, port: int = 443) -> bool:
@@ -139,7 +141,7 @@ def predict():
         features = extract_features(normalized_url)
         active_model = get_model()
         raw_prob = float(active_model.predict_proba([features])[0][1])
-        prob = max(0.0, min(1.0, raw_prob))
+        prob = max(0.0, min(1.0, raw_prob)) if math.isfinite(raw_prob) else 0.0
 
         google_flag = check_google(normalized_url)
         ssl_flag = check_ssl(parsed.hostname, parsed.port or 443)
