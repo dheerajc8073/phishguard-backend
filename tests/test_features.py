@@ -39,3 +39,11 @@ def test_extract_features_compatible_with_trained_model():
     probs = model.predict_proba([feats])
     assert len(probs) == 1
     assert len(probs[0]) == 2
+
+
+def test_extract_features_handles_blank_and_malformed_ipv6_urls():
+    blank_feats = extract_features("   ")
+    assert blank_feats == [0] * 31
+
+    bad_ipv6 = extract_features("http://[invalid-ipv6")
+    assert bad_ipv6 == [0] * 31

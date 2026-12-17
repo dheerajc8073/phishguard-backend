@@ -6,8 +6,13 @@ def extract_features(url):
     features = []
 
     raw_url = str(url or "").strip()
+    if not raw_url:
+        return [0] * 31
     parse_target = raw_url if "://" in raw_url else f"http://{raw_url}"
-    parsed = urlparse(parse_target)
+    try:
+        parsed = urlparse(parse_target)
+    except ValueError:
+        return [0] * 31
     domain = parsed.netloc
     path = parsed.path
 
