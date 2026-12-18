@@ -138,3 +138,16 @@ def test_check_ssl_blocks_ipv4_mapped_ipv6_and_private_dns_targets():
         assert pg_app.check_ssl("rebind.example.com", 443) is False
     dial_mock.assert_not_called()
 
+
+def test_predict_rejects_backslash_urls_and_strips_userinfo_for_google():
+    client = _client(phish_prob=0.1)
+    bslash = client.post("/predict", json={"url": "https://evil.com\\@example.com/login"})
+    assert bslash.status_code == 400
+
+    with patch.object(pg_app, "check_google", return_value=False) as google_mock, patch.object(
+        pg_app, "check_ssl", return_value=True
+    ):
+        resp = client.post("/predict", json={"url": "https://alice:secret@example.com:8443/login"})
+    assert resp.status_code == 200
+    google_mock.assert_called_once_with("https://example.com:8443/login")
+
