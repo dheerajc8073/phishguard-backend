@@ -126,3 +126,15 @@ def test_predict_guards_nan_probability_and_internal_hostnames():
     assert pg_app.check_ssl("service.local", 443) is False
     assert pg_app.check_ssl("db.internal", 443) is False
 
+
+def test_check_ssl_blocks_ipv4_mapped_ipv6_and_private_dns_targets():
+    assert pg_app.check_ssl("::ffff:127.0.0.1", 443) is False
+    assert pg_app.check_ssl("fe80::1%eth0", 443) is False
+
+    private_dns = [(2, 1, 6, "", ("169.254.169.254", 443))]
+    with patch("app.socket.getaddrinfo", return_value=private_dns), patch(
+        "app.socket.create_connection"
+    ) as dial_mock:
+        assert pg_app.check_ssl("rebind.example.com", 443) is False
+    dial_mock.assert_not_called()
+

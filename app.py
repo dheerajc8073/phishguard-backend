@@ -77,15 +77,48 @@ def check_google(url: str) -> bool:
         return False
 
 
+def _is_public_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    candidate = ip.ipv4_mapped if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None else ip
+    return not (
+        candidate.is_private
+        or candidate.is_loopback
+        or candidate.is_link_local
+        or candidate.is_reserved
+        or candidate.is_multicast
+        or candidate.is_unspecified
+    )
+
+
 def _is_public_hostname(hostname: str) -> bool:
     host = (hostname or "").strip().rstrip(".").lower()
     if not host or host == "localhost" or host.endswith(".local") or host.endswith(".internal"):
         return False
+    host_no_zone = host.split("%", 1)[0]
     try:
-        ip = ipaddress.ip_address(host)
-        return not (ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved)
+        ip = ipaddress.ip_address(host_no_zone)
+        return _is_public_ip(ip)
     except ValueError:
         return "." in host
+
+
+def _resolves_to_public_ips(hostname: str, port: int) -> bool:
+    host = hostname.strip().rstrip(".")
+    try:
+        ipaddress.ip_address(host.split("%", 1)[0])
+        return True
+    except ValueError:
+        pass
+    infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    if not infos:
+        return False
+    for _fam, _kind, _proto, _canon, sockaddr in infos:
+        addr_ip = str(sockaddr[0]).split("%", 1)[0]
+        try:
+            if not _is_public_ip(ipaddress.ip_address(addr_ip)):
+                return False
+        except ValueError:
+            return False
+    return True
 
 
 def check_ssl(hostname: str | None, port: int = 443) -> bool:
@@ -98,6 +131,8 @@ def check_ssl(hostname: str | None, port: int = 443) -> bool:
     ):
         return False
     try:
+        if not _resolves_to_public_ips(hostname, port):
+            return False
         ctx = ssl.create_default_context()
         with socket.create_connection((hostname, port), timeout=3) as sock:
             with ctx.wrap_socket(sock, server_hostname=hostname):
