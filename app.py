@@ -37,7 +37,7 @@ def get_model() -> Any:
 
 def _parse_http_url(raw_url: str):
     candidate = raw_url.strip()
-    if not candidate or any(ord(ch) < 32 or ord(ch) == 127 for ch in candidate):
+    if not candidate or "\\" in candidate or any(ord(ch) < 32 or ord(ch) == 127 for ch in candidate):
         return None
     try:
         initial = urlparse(candidate)
@@ -52,6 +52,14 @@ def _parse_http_url(raw_url: str):
     if parsed.scheme.lower() not in {"http", "https"} or not parsed.hostname:
         return None
     return parsed
+
+
+def _strip_userinfo(parsed) -> str:
+    host = parsed.hostname or ""
+    if ":" in host and not host.startswith("["):
+        host = f"[{host}]"
+    netloc = f"{host}:{parsed.port}" if parsed.port is not None else host
+    return parsed._replace(netloc=netloc).geturl()
 
 
 def check_google(url: str) -> bool:
@@ -178,7 +186,7 @@ def predict():
         raw_prob = float(active_model.predict_proba([features])[0][1])
         prob = max(0.0, min(1.0, raw_prob)) if math.isfinite(raw_prob) else 0.0
 
-        google_flag = check_google(normalized_url)
+        google_flag = check_google(_strip_userinfo(parsed))
         ssl_flag = check_ssl(parsed.hostname, parsed.port or 443)
         domain_age = -1
 
