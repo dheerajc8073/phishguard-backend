@@ -151,3 +151,9 @@ def test_predict_rejects_backslash_urls_and_strips_userinfo_for_google():
     assert resp.status_code == 200
     google_mock.assert_called_once_with("https://example.com:8443/login")
 
+
+def test_predict_rejects_zero_port():
+    client = _client(phish_prob=0.1)
+    zero_port = client.post("/predict", json={"url": "https://example.com:0/login"})
+    assert zero_port.status_code == 400
+
