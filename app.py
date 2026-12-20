@@ -46,7 +46,9 @@ def _parse_http_url(raw_url: str):
         if not initial.scheme and "://" not in candidate:
             candidate = f"http://{candidate}"
         parsed = urlparse(candidate)
-        _ = parsed.port
+        port = parsed.port
+        if port is not None and port == 0:
+            return None
     except ValueError:
         return None
     if parsed.scheme.lower() not in {"http", "https"} or not parsed.hostname:
@@ -187,7 +189,8 @@ def predict():
         prob = max(0.0, min(1.0, raw_prob)) if math.isfinite(raw_prob) else 0.0
 
         google_flag = check_google(_strip_userinfo(parsed))
-        ssl_flag = check_ssl(parsed.hostname, parsed.port or 443)
+        port = 443 if parsed.port is None else parsed.port
+        ssl_flag = check_ssl(parsed.hostname, port)
         domain_age = -1
 
         score = prob * 100 * 0.5
