@@ -14,12 +14,13 @@ def extract_features(url):
     except ValueError:
         return [0] * 31
     domain = parsed.netloc
+    domain_lower = domain.lower()
     path = parsed.path
 
     # 1-5 Basic
     features.append(len(raw_url))
     features.append(raw_url.count("."))
-    features.append(1 if parsed.scheme == "https" else 0)
+    features.append(1 if parsed.scheme.lower() == "https" else 0)
     features.append(1 if "@" in raw_url else 0)
     features.append(1 if "-" in domain else 0)
 
@@ -47,7 +48,7 @@ def extract_features(url):
 
     # 21-25 URL structure
     features.append(1 if re.search(r"\d+\.\d+\.\d+\.\d+", raw_url) else 0)  # IP
-    features.append(1 if raw_url.startswith("http://") else 0)
+    features.append(1 if raw_url.lower().startswith("http://") else 0)
     features.append(1 if len(domain) > 20 else 0)
     features.append(1 if raw_url.count("//") > 1 else 0)
     features.append(1 if "-" in domain else 0)
@@ -55,7 +56,7 @@ def extract_features(url):
     # 26-30 More patterns
     features.append(len(re.findall(r"\d", raw_url)))  # digits count
     features.append(len(re.findall(r"[A-Z]", raw_url)))  # uppercase
-    features.append(1 if "https" in domain else 0)
+    features.append(1 if "https" in domain_lower else 0)
     features.append(1 if path.lower().endswith(".exe") else 0)
     features.append(1 if "@" in domain else 0)
 
