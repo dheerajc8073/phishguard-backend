@@ -47,3 +47,17 @@ def test_extract_features_handles_blank_and_malformed_ipv6_urls():
 
     bad_ipv6 = extract_features("http://[invalid-ipv6")
     assert bad_ipv6 == [0] * 31
+
+
+def test_extract_features_normalizes_uppercase_scheme_and_domain_tokens():
+    upper_http = extract_features("HTTP://HTTPS-LOGIN.EXAMPLE.COM/login")
+    lower_http = extract_features("http://https-login.example.com/login")
+
+    assert len(upper_http) == 31
+    assert upper_http[2] == 0  # not https scheme
+    assert upper_http[17] == 1  # starts with http:// case-insensitively
+    assert upper_http[23] == 1  # "https" token in domain case-insensitively
+    # All structural features except uppercase character count (index 22) match
+    for idx in range(31):
+        if idx != 22:
+            assert upper_http[idx] == lower_http[idx]
