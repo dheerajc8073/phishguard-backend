@@ -53,6 +53,14 @@ def _parse_http_url(raw_url: str):
         return None
     if parsed.scheme.lower() not in {"http", "https"} or not parsed.hostname:
         return None
+    hostname = parsed.hostname.rstrip(".")
+    if not hostname or len(hostname) > 253:
+        return None
+    try:
+        ipaddress.ip_address(hostname.split("%", 1)[0])
+    except ValueError:
+        if any(not label or len(label) > 63 for label in hostname.split(".")):
+            return None
     return parsed
 
 
@@ -185,7 +193,10 @@ def predict():
         normalized_url = parsed.geturl()
         features = extract_features(normalized_url)
         active_model = get_model()
-        raw_prob = float(active_model.predict_proba([features])[0][1])
+        proba_rows = active_model.predict_proba([features])
+        if len(proba_rows) == 0 or len(proba_rows[0]) < 2:
+            raise ValueError("Model predict_proba returned an invalid probability row")
+        raw_prob = float(proba_rows[0][1])
         prob = max(0.0, min(1.0, raw_prob)) if math.isfinite(raw_prob) else 0.0
 
         google_flag = check_google(_strip_userinfo(parsed))
