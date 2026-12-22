@@ -157,3 +157,19 @@ def test_predict_rejects_zero_port():
     zero_port = client.post("/predict", json={"url": "https://example.com:0/login"})
     assert zero_port.status_code == 400
 
+
+def test_predict_rejects_empty_dns_labels_and_guards_malformed_proba():
+    client = _client(phish_prob=0.1)
+    assert client.post("/predict", json={"url": "https://..example.com/login"}).status_code == 400
+    assert client.post("/predict", json={"url": "https://.example.com/login"}).status_code == 400
+    assert client.post("/predict", json={"url": "https://" + ("a" * 64) + ".com"}).status_code == 400
+
+    class _BadProbaModel:
+        def predict_proba(self, rows):
+            return [[0.5]]
+
+    pg_app.app.config["MODEL"] = _BadProbaModel()
+    resp = client.post("/predict", json={"url": "https://example.com"})
+    assert resp.status_code == 500
+    assert resp.get_json()["error"] == "Server error"
+
