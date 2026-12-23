@@ -61,3 +61,10 @@ def test_extract_features_normalizes_uppercase_scheme_and_domain_tokens():
     for idx in range(31):
         if idx != 22:
             assert upper_http[idx] == lower_http[idx]
+
+
+def test_extract_features_handles_schemeless_url_with_query_scheme():
+    feats = extract_features("example.com/redirect?to=https://other.example.org")
+    assert feats[2] == 0  # prepended http, not https
+    assert feats[5] == len("example.com")  # domain extracted properly despite :// in query
+    assert feats[6] == len("/redirect")

@@ -3,6 +3,7 @@ from __future__ import annotations
 import ipaddress
 import math
 import os
+import re
 import socket
 import ssl
 from functools import lru_cache
@@ -40,10 +41,11 @@ def _parse_http_url(raw_url: str):
     if not candidate or "\\" in candidate or any(ord(ch) < 32 or ord(ch) == 127 for ch in candidate):
         return None
     try:
+        has_scheme = bool(re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*://", candidate))
         initial = urlparse(candidate)
         if initial.scheme and initial.scheme.lower() not in {"http", "https"}:
             return None
-        if not initial.scheme and "://" not in candidate:
+        if not initial.scheme and not has_scheme:
             candidate = f"http://{candidate}"
         parsed = urlparse(candidate)
         port = parsed.port
@@ -109,6 +111,8 @@ def _is_public_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
 
 def _is_public_hostname(hostname: str) -> bool:
     host = (hostname or "").strip().rstrip(".").lower()
+    if host.startswith("[") and host.endswith("]"):
+        host = host[1:-1]
     if not host or host == "localhost" or host.endswith(".local") or host.endswith(".internal"):
         return False
     host_no_zone = host.split("%", 1)[0]

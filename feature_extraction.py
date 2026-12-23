@@ -8,7 +8,8 @@ def extract_features(url):
     raw_url = str(url or "").strip()
     if not raw_url:
         return [0] * 31
-    parse_target = raw_url if "://" in raw_url else f"http://{raw_url}"
+    has_scheme = bool(re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*://", raw_url))
+    parse_target = raw_url if has_scheme else f"http://{raw_url}"
     try:
         parsed = urlparse(parse_target)
     except ValueError:
