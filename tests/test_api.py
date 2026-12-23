@@ -186,3 +186,21 @@ def test_predict_and_ssl_handle_query_schemes_and_bracketed_ipv6():
     assert pg_app.check_ssl("[::1]", 443) is False
     assert pg_app.check_ssl("[127.0.0.1]", 443) is False
 
+
+def test_health_returns_503_when_model_path_is_directory_or_missing(tmp_path):
+    pg_app.app.config["TESTING"] = True
+    pg_app.app.config.pop("MODEL", None)
+    try:
+        pg_app.app.config["MODEL_PATH"] = str(tmp_path)
+        client = pg_app.app.test_client()
+        dir_resp = client.get("/health")
+        assert dir_resp.status_code == 503
+        assert dir_resp.get_json()["model_ready"] is False
+
+        pg_app.app.config["MODEL_PATH"] = str(tmp_path / "missing.pkl")
+        miss_resp = client.get("/health")
+        assert miss_resp.status_code == 503
+        assert miss_resp.get_json()["model_ready"] is False
+    finally:
+        pg_app.app.config.pop("MODEL_PATH", None)
+
