@@ -170,7 +170,8 @@ def home():
 
 @app.route("/health")
 def health():
-    model_ready = app.config.get("MODEL") is not None or os.path.exists(MODEL_PATH)
+    model_path = app.config.get("MODEL_PATH") or os.getenv("PHISHGUARD_MODEL_PATH", MODEL_PATH)
+    model_ready = app.config.get("MODEL") is not None or os.path.isfile(model_path)
     status_code = 200 if model_ready else 503
     return jsonify({"status": "ok" if model_ready else "degraded", "model_ready": model_ready}), status_code
 
