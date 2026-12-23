@@ -173,3 +173,16 @@ def test_predict_rejects_empty_dns_labels_and_guards_malformed_proba():
     assert resp.status_code == 500
     assert resp.get_json()["error"] == "Server error"
 
+
+def test_predict_and_ssl_handle_query_schemes_and_bracketed_ipv6():
+    client = _client(phish_prob=0.1)
+    with patch.object(pg_app, "check_google", return_value=False), patch.object(
+        pg_app, "check_ssl", return_value=True
+    ) as ssl_mock:
+        resp = client.post("/predict", json={"url": "example.com/redirect?next=https://login.example.org"})
+    assert resp.status_code == 200
+    ssl_mock.assert_called_once_with("example.com", 443)
+
+    assert pg_app.check_ssl("[::1]", 443) is False
+    assert pg_app.check_ssl("[127.0.0.1]", 443) is False
+
