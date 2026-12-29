@@ -1,8 +1,9 @@
-import pandas as pd
-from sklearn.model_selection import train_test_split
-from sklearn.metrics import classification_report
-from xgboost import XGBClassifier
 import joblib
+import pandas as pd
+from sklearn.metrics import classification_report
+from sklearn.model_selection import train_test_split
+from xgboost import XGBClassifier
+
 from feature_extraction import extract_features
 
 # Load dataset
