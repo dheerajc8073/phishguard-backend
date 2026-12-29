@@ -113,7 +113,7 @@ def _is_public_hostname(hostname: str) -> bool:
     host = (hostname or "").strip().rstrip(".").lower()
     if host.startswith("[") and host.endswith("]"):
         host = host[1:-1]
-    if not host or host == "localhost" or host.endswith(".local") or host.endswith(".internal"):
+    if not host or host == "localhost" or host.endswith((".local", ".internal")):
         return False
     host_no_zone = host.split("%", 1)[0]
     try:
@@ -156,9 +156,11 @@ def check_ssl(hostname: str | None, port: int = 443) -> bool:
         if not _resolves_to_public_ips(hostname, port):
             return False
         ctx = ssl.create_default_context()
-        with socket.create_connection((hostname, port), timeout=3) as sock:
-            with ctx.wrap_socket(sock, server_hostname=hostname):
-                return True
+        with (
+            socket.create_connection((hostname, port), timeout=3) as sock,
+            ctx.wrap_socket(sock, server_hostname=hostname),
+        ):
+            return True
     except (OSError, ssl.SSLError, ValueError):
         return False
 
@@ -228,7 +230,16 @@ def predict():
                 "domain_age": int(domain_age),
             }
         )
-    except Exception as exc:
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        EOFError,
+        RuntimeError,
+    ) as exc:
         return jsonify({"error": "Server error", "details": str(exc)}), 500
 
 
