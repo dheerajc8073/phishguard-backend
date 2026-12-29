@@ -204,3 +204,9 @@ def test_health_returns_503_when_model_path_is_directory_or_missing(tmp_path):
     finally:
         pg_app.app.config.pop("MODEL_PATH", None)
 
+
+def test_predict_rejects_whitespace_in_hostname():
+    client = _client(0.1)
+    assert client.post("/predict", json={"url": "https://evil .com/login"}).status_code == 400
+    assert client.post("/predict", json={"url": "https://sub.\texample.com/login"}).status_code == 400
+
