@@ -56,7 +56,7 @@ def _parse_http_url(raw_url: str):
     if parsed.scheme.lower() not in {"http", "https"} or not parsed.hostname:
         return None
     hostname = parsed.hostname.rstrip(".")
-    if not hostname or len(hostname) > 253:
+    if not hostname or len(hostname) > 253 or any(ch.isspace() for ch in hostname):
         return None
     try:
         ipaddress.ip_address(hostname.split("%", 1)[0])
